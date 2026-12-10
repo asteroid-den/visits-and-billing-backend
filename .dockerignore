@@ -1,0 +1,10 @@
+# Allowlist: only what the image is built from gets in, never .env, .venv or a stray file next to them
+*
+
+!pyproject.toml
+!uv.lock
+!.python-version
+!alembic.ini
+!app/
+
+**/__pycache__
