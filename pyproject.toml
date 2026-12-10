@@ -1,0 +1,80 @@
+[project]
+name = "visits-and-billing"
+version = "0.1.0"
+description = "A modular monolith: Visits and Billing talking through events"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "alembic~=1.20.1",
+    "asyncpg~=0.32.0",
+    "fastapi~=0.167.0",
+    "faststream[rabbit]~=0.7.9",
+    "pydantic-settings~=2.16.4",
+    "sqlalchemy[asyncio]~=2.1.10",
+    "structlog~=26.1.0",
+    "uvicorn[standard]~=0.56.0",
+]
+
+[tool.uv]
+# An application run from its directory, never built or installed as a package
+package = false
+
+[dependency-groups]
+dev = [
+    "httpx~=0.29.0",
+    "import-linter==2.17",
+    "pyright==1.1.414",
+    "pytest~=9.2.0",
+    "pytest-asyncio~=1.5.0",
+    "ruff==0.17.7",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+src = [".", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+# TC: FastAPI, Pydantic and SQLAlchemy read annotations at runtime, their imports cannot hide in TYPE_CHECKING
+ignore = ["D", "ANN201", "CPY001", "N818", "RUF001", "RUF002", "RUF003", "TC001", "TC002", "TC003"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.per-file-ignores]
+# Packages re-export their modules: relative imports there, absolute everywhere else
+"**/__init__.py" = ["TID252"]
+# Alembic's generated layout
+"app/migrations/**/*.py" = ["INP001"]
+"tests/*" = ["S101", "PLR2004", "ARG001", "INP001"]
+
+[tool.pyright]
+include = ["app", "tests"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+reportDeprecated = "error"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Visits and Billing talk only through events"
+type = "independence"
+modules = ["app.visits", "app.billing"]
+
+[[tool.importlinter.contracts]]
+name = "Shared code knows nothing of the modules"
+type = "forbidden"
+source_modules = ["app.contracts", "app.config", "app.database", "app.errors", "app.logs", "app.middlewares"]
+forbidden_modules = ["app.visits", "app.billing"]

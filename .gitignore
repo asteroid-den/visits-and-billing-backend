@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+
+# Secrets and local data
+.env
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local tooling
+.claude/
