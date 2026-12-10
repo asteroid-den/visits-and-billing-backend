@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
@@ -7,12 +8,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import errors, health
+from app import errors, health, visits
+from app.broker import create_broker, keep_starting
 from app.config import Settings, get_settings
 from app.database import DatabaseManager
 from app.logs import setup_logging
 from app.middlewares import RequestContextMiddleware
 from app.runtime import Runtime
+from app.visits.outbox import OutboxRelay, broker_publisher
 
 type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 
@@ -57,6 +60,7 @@ def create_api(settings: Settings, lifespan: Lifespan | None = None) -> FastAPI:
     app.add_exception_handler(RequestValidationError, handle_validation_error)
 
     app.include_router(health.router)
+    app.include_router(visits.router)
     return app
 
 
@@ -66,12 +70,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         database = DatabaseManager(settings.database_url.get_secret_value())
+        broker = create_broker(settings)
+        relay = OutboxRelay(
+            database,
+            broker_publisher(broker, settings.outbox_publish_timeout),
+            settings,
+        )
         app.state.runtime = Runtime(settings=settings, database=database)
+
+        # In the background: the routes answer while RabbitMQ is still down, the outbox keeps what they write
+        tasks = (
+            asyncio.create_task(keep_starting(broker, settings.broker_connect_retry), name="broker"),
+            asyncio.create_task(relay.run(), name="outbox relay"),
+        )
 
         try:
             yield
 
         finally:
+            for task in tasks:
+                task.cancel()
+
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await broker.stop()
             await database.dispose()
 
     return create_api(settings, lifespan)

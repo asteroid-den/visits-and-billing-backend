@@ -12,22 +12,22 @@ from sqlalchemy.engine import Connection
 from app.config import Settings
 from app.database import Base, DatabaseManager
 from app.database.types import UtcDateTime
+from app.visits import models as visits_models
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+# Importing the models puts their tables in the metadata
+assert visits_models  # noqa: S101
 target_metadata = Base.metadata
-# The schemas the modules own; anything else in the database is not ours to compare
-SCHEMAS = frozenset({"visits", "billing"})
 
 
 def include_name(name: str | None, type_: str, parent_names: Any) -> bool:  # noqa: ANN401, ARG001
-    if type_ == "schema":
-        return name in SCHEMAS
-
-    return True
+    # The modules' schemas come from the metadata; `public` (the default schema, None, once more under its own name)
+    # holds only Alembic's version table, which would otherwise show up as a table to drop
+    return not (type_ == "schema" and name == "public")
 
 
 def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | Literal[False]:  # noqa: ANN401, ARG001

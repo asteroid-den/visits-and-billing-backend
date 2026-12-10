@@ -76,5 +76,5 @@ modules = ["app.visits", "app.billing"]
 [[tool.importlinter.contracts]]
 name = "Shared code knows nothing of the modules"
 type = "forbidden"
-source_modules = ["app.contracts", "app.config", "app.database", "app.errors", "app.logs", "app.middlewares"]
+source_modules = ["app.broker", "app.config", "app.contracts", "app.database", "app.errors", "app.logs", "app.middlewares"]
 forbidden_modules = ["app.visits", "app.billing"]
