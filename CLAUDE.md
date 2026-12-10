@@ -54,19 +54,23 @@ current versions; check them when adding (`uv add`), don't trust memory.
 ```
 app/                  not a package to build: run from the repository (no src/ layout)
   main.py             create_app() + lifespan: engine, broker, relay task, consumer; run() for uvicorn
+  broker.py           the RabbitMQ broker and the background task that starts it, retrying while it is down
+  health.py           GET /health and the container's HEALTHCHECK
   runtime.py          Runtime: the frozen dataclass of what the lifespan opened
-  dependencies.py     the only reader of Runtime: Annotated aliases routes take (Session, Settings…)
+  dependencies.py     the only reader of Runtime: Annotated aliases (Settings, Database, RequestId)
   config.py           Settings (pydantic-settings), get_settings()
   logs.py             structlog setup
   errors.py           the error hierarchy (see Errors)
   middlewares.py      RequestContextMiddleware: X-Request-ID, the request log line, 500 with request_id
-  database.py         engine, async_sessionmaker, Base (naming convention, timestamptz)
+  database/           manager.py (DatabaseManager: engine, sessions), base.py (Base: naming convention, UtcDateTime,
+                      StrEnum as text + CHECK), types.py (UtcDateTime), dao.py (BaseDAO: add/flush/refresh/commit)
   contracts/          event schemas both sides import: VisitCompleted and its envelope
-  visits/             models.py, router.py, outbox.py (the outbox table and the relay), schemas.py
-  billing/            models.py, consumer.py, router.py, schemas.py
+  visits/             models.py (visits and the outbox table), dao.py (VisitsDAO), dependencies.py (CurrentDAO),
+                      router.py, outbox.py (the relay), schemas.py, errors.py
+  billing/            models.py, dao.py (BillingDAO), dependencies.py (CurrentDAO), consumer.py, router.py, schemas.py
   migrations/         Alembic, one environment over both schemas
 tests/
-Dockerfile  docker-compose.yml  README.md  DECISIONS.md
+Dockerfile  docker-compose.yml  compose.test.yaml (the tests' Postgres, port 55440)  README.md  DECISIONS.md
 ```
 
 Modules appear when their first code does; the tree says where things go, not what to create up front.
@@ -127,6 +131,10 @@ Modules appear when their first code does; the tree says where things go, not wh
   inbox to Billing. Statuses are `StrEnum`s stored as text with a named CHECK; values lowercase snake case
   (`in_progress`), the same in the database, the API and the code.
 - Every constraint has a stable name (a naming convention on `Base.metadata`). Integer PKs use `Identity()`.
+- A DAO per module (`VisitsDAO`, `BillingDAO` over `BaseDAO`), never one DAO over both: a module's DAO holds queries
+  over its own tables only. Routes take their module's `CurrentDAO` (`Depends(get_dao, scope="function")`): one
+  session per request, committed after the route returns and before the response; routes flush, never commit. The
+  relay and the consumer open their own session and DAO from the `DatabaseManager`.
 - Migrations: autogenerate with `include_schemas=True`, then read and fix by hand; enum values spelled out as
   literals. They run as their own step (compose `migrate`), never from the app.
 - Queries: `statement = …`, a blank line, `result = await session.execute(statement)`; never a query written inside
