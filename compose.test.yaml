@@ -1,4 +1,5 @@
 # A throwaway PostgreSQL for the tests: `docker compose -f compose.test.yaml up -d --wait`, then `uv run pytest`.
+name: visits-and-billing-test
 # The data lives in memory and is gone with the container.
 services:
   postgres:
