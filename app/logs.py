@@ -52,11 +52,11 @@ def setup_logging(level: str, log_format: LogFormat) -> None:
     root.handlers = [handler]
     root.setLevel(level)
 
-    # uvicorn may have installed handlers of its own: its lines go through the root's instead
-    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
-        uvicorn_logger = logging.getLogger(name)
-        uvicorn_logger.handlers.clear()
-        uvicorn_logger.propagate = True
+    # uvicorn and FastStream install handlers of their own: their lines go through the root's instead
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access", "faststream"):
+        library_logger = logging.getLogger(name)
+        library_logger.handlers.clear()
+        library_logger.propagate = True
 
     # The request middleware logs every request, with its request_id
     logging.getLogger("uvicorn.access").disabled = True

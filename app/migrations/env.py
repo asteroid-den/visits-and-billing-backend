@@ -9,6 +9,7 @@ from alembic import context
 from alembic.autogenerate.api import AutogenContext
 from sqlalchemy.engine import Connection
 
+from app.billing import models as billing_models
 from app.config import Settings
 from app.database import Base, DatabaseManager
 from app.database.types import UtcDateTime
@@ -20,6 +21,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Importing the models puts their tables in the metadata
+assert billing_models  # noqa: S101
 assert visits_models  # noqa: S101
 target_metadata = Base.metadata
 

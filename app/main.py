@@ -8,7 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import errors, health, visits
+from app import billing, errors, health, visits
+from app.billing import consumer
 from app.broker import create_broker, keep_starting
 from app.config import Settings, get_settings
 from app.database import DatabaseManager
@@ -61,6 +62,7 @@ def create_api(settings: Settings, lifespan: Lifespan | None = None) -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(visits.router)
+    app.include_router(billing.router)
     return app
 
 
@@ -71,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         database = DatabaseManager(settings.database_url.get_secret_value())
         broker = create_broker(settings)
+        consumer.register(broker, database, settings)
         relay = OutboxRelay(
             database,
             broker_publisher(broker, settings.outbox_publish_timeout),
@@ -80,7 +83,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # In the background: the routes answer while RabbitMQ is still down, the outbox keeps what they write
         tasks = (
-            asyncio.create_task(keep_starting(broker, settings.broker_connect_retry), name="broker"),
+            asyncio.create_task(
+                keep_starting(broker, settings.broker_connect_retry, queues=[consumer.DEAD_LETTER_QUEUE]),
+                name="broker",
+            ),
             asyncio.create_task(relay.run(), name="outbox relay"),
         )
 
