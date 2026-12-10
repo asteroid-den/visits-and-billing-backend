@@ -1,0 +1,89 @@
+"""One Alembic environment over both modules' schemas. Migrations run as their own step (compose `migrate`), never
+from the app."""
+
+import asyncio
+from logging.config import fileConfig
+from typing import Any, Literal
+
+from alembic import context
+from alembic.autogenerate.api import AutogenContext
+from sqlalchemy.engine import Connection
+
+from app.config import Settings
+from app.database import Base, DatabaseManager
+from app.database.types import UtcDateTime
+
+config = context.config
+
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = Base.metadata
+# The schemas the modules own; anything else in the database is not ours to compare
+SCHEMAS = frozenset({"visits", "billing"})
+
+
+def include_name(name: str | None, type_: str, parent_names: Any) -> bool:  # noqa: ANN401, ARG001
+    if type_ == "schema":
+        return name in SCHEMAS
+
+    return True
+
+
+def render_item(type_: str, obj: Any, autogen_context: AutogenContext) -> str | Literal[False]:  # noqa: ANN401, ARG001
+    # Migrations must not import app code that later changes: UtcDateTime is written down as the column it stores
+    if type_ == "type" and isinstance(obj, UtcDateTime):
+        return "sa.DateTime(timezone=True)"
+
+    return False
+
+
+def url() -> str:
+    database_url = config.get_main_option("sqlalchemy.url")
+
+    if database_url:
+        return database_url
+
+    return Settings().database_url.get_secret_value()
+
+
+def configure(**kwargs: Any) -> None:  # noqa: ANN401
+    context.configure(
+        target_metadata=target_metadata,
+        include_schemas=True,
+        include_name=include_name,
+        render_item=render_item,
+        # A changed default shows up in `alembic check` like any other difference
+        compare_server_default=True,
+        **kwargs,
+    )
+
+
+def run_migrations_offline() -> None:
+    configure(url=url(), literal_binds=True)
+
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_in(connection: Connection) -> None:
+    configure(connection=connection)
+
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def run_migrations_online() -> None:
+    database = DatabaseManager(url())
+
+    async with database.engine.connect() as connection:
+        await connection.run_sync(run_in)
+
+    await database.dispose()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+
+else:
+    asyncio.run(run_migrations_online())

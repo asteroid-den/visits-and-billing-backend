@@ -1,0 +1,18 @@
+# A throwaway PostgreSQL for the tests: `docker compose -f compose.test.yaml up -d --wait`, then `uv run pytest`.
+# The data lives in memory and is gone with the container.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: visits_test
+      POSTGRES_USER: visits
+      POSTGRES_PASSWORD: visits
+    ports:
+      - "127.0.0.1:55440:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U visits -d visits_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
