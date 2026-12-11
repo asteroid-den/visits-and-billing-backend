@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runners pinned to one Ubuntu release: ubuntu-latest moves on to the next one on GitHub's schedule, not ours
+jobs:
+  checks:
+    name: Lint & Test
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        # The image docker-compose.yml runs
+        image: postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_DB: visits_test
+          POSTGRES_USER: visits
+          POSTGRES_PASSWORD: visits
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U visits -d visits_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://visits:visits@localhost:5432/visits_test
+      # Without a database the tests skip locally; here that is a failure
+      REQUIRE_POSTGRES: "1"
+
+    steps:
+      - name: Checkout repository
+        # v5.1.0 (Node 24)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python 3.14
+        # v6.3.0 (Node 24). The release the Docker image runs
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.14.11"
+
+      - name: Set up uv
+        # v10.2.0 (Node 24)
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
+        with:
+          version: "0.13.6"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run Ruff linter
+        run: uv run ruff check .
+
+      - name: Run Ruff formatter check
+        run: uv run ruff format --check .
+
+      - name: Run Pyright
+        run: uv run pyright
+        env:
+          PYRIGHT_PYTHON_IGNORE_WARNINGS: "1"
+
+      - name: Check Visits and Billing never import each other
+        run: uv run lint-imports
+
+      - name: Apply the migrations
+        run: uv run alembic upgrade head
+
+      - name: Check the models match the migrations
+        run: uv run alembic check
+
+      - name: Check the migrations roll back and apply again
+        run: uv run alembic downgrade base && uv run alembic upgrade head
+
+      - name: Run pytest
+        run: uv run pytest
+
+  docker:
+    name: Build image
+    needs: [checks]
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        # v5.1.0 (Node 24)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Buildx
+        # v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Build
+        # v7.4.0. Built to check the Dockerfile; nothing is published
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

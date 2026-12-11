@@ -133,7 +133,9 @@ uv run pytest -q
 docker compose -f compose.test.yaml down
 ```
 
-Without a database the tests skip; with `REQUIRE_POSTGRES=1` they fail instead. The broker is FastStream's in-memory
+Without a database the tests skip; with `REQUIRE_POSTGRES=1` they fail instead. CI
+([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same checks on every push, against a PostgreSQL
+service container, plus a rollback and re-apply of the migrations and a build of the image. The broker is FastStream's in-memory
 `TestRabbitBroker` for the consumer, and a publisher that can be told to fail for the relay. They cover completing from
 every status, two (and five) concurrent completes on one visit, the same event delivered twice, the broker down and
 back, two relays sharing the outbox, the amount's rounding, the partial unique index, and every error.
